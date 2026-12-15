@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>my fic library ♡</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Fic Library" />
+  <meta name="theme-color" content="#fff5f9" id="meta-theme-color" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Optional 4-Digit Pink PIN Lock Screen -->
+  <div id="pin-overlay" class="pin-overlay hidden" aria-hidden="true">
+    <div class="pin-wrap">
+      <div class="pin-stamp" id="pin-stamp">♡ personal archive ♡</div>
+      <h2 id="pin-title">Enter Passcode</h2>
+      <p id="pin-sub" class="muted small-text">Private offline library</p>
+      <div class="pin-dots" id="pin-dots"><span>♡</span><span>♡</span><span>♡</span><span>♡</span></div>
+      <div id="pin-error" class="pin-error"></div>
+      <div class="pin-keypad">
+        <button class="pin-key" data-digit="1">1</button>
+        <button class="pin-key" data-digit="2">2</button>
+        <button class="pin-key" data-digit="3">3</button>
+        <button class="pin-key" data-digit="4">4</button>
+        <button class="pin-key" data-digit="5">5</button>
+        <button class="pin-key" data-digit="6">6</button>
+        <button class="pin-key" data-digit="7">7</button>
+        <button class="pin-key" data-digit="8">8</button>
+        <button class="pin-key" data-digit="9">9</button>
+        <button class="pin-key pin-ghost hidden" id="pin-cancel-btn">Cancel</button>
+        <button class="pin-key" data-digit="0">0</button>
+        <button class="pin-key pin-ghost" id="pin-back-btn" aria-label="Delete">⌫</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ULTRA-CLEAN iPHONE MAIN PAGE -->
+  <div id="app" class="app-shell">
+    <header class="ios-header">
+      <button id="lib-back-pill" class="back-pill hidden">‹ All Fics</button>
+      <div class="header-top">
+        <h1 id="header-app-name" class="large-title">my fic library ♡</h1>
+        <div class="header-actions">
+          <button class="circle-btn accent-btn" id="btn-add-menu" aria-label="Add Fic">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <button class="circle-btn" id="btn-settings" aria-label="Settings and Tools">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="search-bar-row">
+        <div class="ios-search">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input type="search" id="search-input" placeholder="Search titles, ships, tags..." autocomplete="off" />
+          <button id="btn-clear-search" class="clear-x hidden" aria-label="Clear">✕</button>
+        </div>
+        <button class="filter-pill-btn" id="btn-filters" aria-label="Filters">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+          <span id="filter-badge" class="dot-badge hidden">0</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="view-pad">
+      <!-- Single clean scrolling pill row -->
+      <div class="pills-scroll" id="status-tabs">
+        <button class="seg-pill folder-trigger" id="btn-open-folders">📁 <span id="active-folder-label">All</span> ▾</button>
+        <button class="seg-pill active" data-status="all">All</button>
+        <button class="seg-pill" data-status="reading">Reading</button>
+        <button class="seg-pill" data-status="unread">Unread</button>
+        <button class="seg-pill" data-status="finished">Finished</button>
+        <button class="seg-pill" data-status="favorites">♥ Favorites</button>
+        <button class="seg-pill oneshot-pill" id="btn-oneshot-pill">✦ One-Shots</button>
+      </div>
+
+      <div id="active-filters-bar" class="active-filters hidden"></div>
+
+      <!-- Appears ONLY when Bulk-Add mode is started from Settings -->
+      <div id="bulk-bar" class="bulk-bar hidden">
+        <span id="bulk-count">0 selected</span>
+        <div class="row-gap">
+          <button class="btn btn-primary btn-sm" id="btn-bulk-folder">Add to Folders</button>
+          <button class="btn btn-ghost btn-sm" id="btn-bulk-done">Done</button>
+        </div>
+      </div>
+
+      <div id="library-summary" class="library-count muted small-text">0 fics</div>
+      <div id="fic-container" class="fic-container view-list"></div>
+
+      <div id="empty-state" class="empty-card hidden">
+        <div class="empty-emoji">🎀</div>
+        <h3 id="empty-title">Your shelf is waiting</h3>
+        <p id="empty-sub" class="muted small-text">Tap ＋ to import AO3 HTML files or paste a fic.</p>
+        <button class="btn btn-primary" id="btn-empty-add">＋ Add Your First Fic</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- ================= SETTINGS & TOOLS SHEET ================= -->
+  <div id="modal-settings" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet tall-sheet">
+      <div class="grabber"></div>
+      <div class="sheet-header"><h3>Settings &amp; Tools</h3><button class="text-btn" data-close>Done</button></div>
+      <div class="sheet-body form-stack">
+
+        <div class="ios-section-lbl">TOOLS</div>
+        <div class="ios-group">
+          <button type="button" class="ios-row ios-action-row" id="btn-tool-random"><span>🎲 Pick a Fic For Me</span><span class="chev">›</span></button>
+          <button type="button" class="ios-row ios-action-row" id="btn-tool-stats"><span>📊 Reading Stats &amp; Quotes</span><span class="chev">›</span></button>
+          <button type="button" class="ios-row ios-action-row" id="btn-tool-folders"><span>📁 Manage Folders &amp; Series</span><span class="chev">›</span></button>
+          <button type="button" class="ios-row ios-action-row" id="btn-tool-bulk"><span>☑️ Bulk-Add Fics to Folders</span><span class="chev">›</span></button>
+        </div>
+
+        <div class="ios-section-lbl">LIBRARY VIEW &amp; SORT</div>
+        <div class="ios-group">
+          <div class="ios-row-stack">
+            <label>Shelf Layout</label>
+            <div class="segmented" id="set-view-mode">
+              <button type="button" data-view="list">AO3 List</button>
+              <button type="button" data-view="grid">Covers Grid</button>
+            </div>
+          </div>
+          <div class="ios-row">
+            <label for="set-sort-by">Sort Fics By</label>
+            <select id="set-sort-by" class="ios-inline-select">
+              <option value="recent">Recently Added</option>
+              <option value="lastRead">Recently Read</option>
+              <option value="hearts">Highest Rated (♥)</option>
+              <option value="wordsDesc">Longest First</option>
+              <option value="wordsAsc">Shortest First</option>
+              <option value="title">Title A–Z</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ios-section-lbl">LOOK &amp; FEEL</div>
+        <div class="ios-group">
+          <div class="ios-row-stack">
+            <label for="set-app-name">Custom App Name (emojis &amp; kaomoji welcome)</label>
+            <input type="text" id="set-app-name" placeholder="my fic library ♡" />
+          </div>
+          <div class="ios-row-stack">
+            <label for="set-cover-stamp">Fallback Cover Stamp</label>
+            <input type="text" id="set-cover-stamp" placeholder="♡ personal archive ♡" />
+          </div>
+          <label class="ios-row">
+            <span>🌙 Cozy Dark Rose Mode</span>
+            <input type="checkbox" id="set-dark-mode" class="ios-switch" />
+          </label>
+          <div class="ios-row">
+            <label for="set-font">Mood Font</label>
+            <select id="set-font" class="ios-inline-select">
+              <option value="clean">Clean Sans</option>
+              <option value="georgia">Georgia</option>
+              <option value="iowan">Apple Books (Iowan)</option>
+              <option value="baskerville">Baskerville</option>
+              <option value="rounded">Soft Rounded</option>
+              <option value="typewriter">Typewriter</option>
+              <option value="playful">Playful</option>
+            </select>
+          </div>
+          <div class="ios-row-stack">
+            <label>Apply Mood Font To</label>
+            <div class="segmented" id="set-font-scope">
+              <button type="button" data-scope="reading">Reading Only</button>
+              <button type="button" data-scope="app">Whole App</button>
+            </div>
+          </div>
+          <label class="ios-row">
+            <span>Collapse Author's Notes</span>
+            <input type="checkbox" id="set-collapse-notes" class="ios-switch" />
+          </label>
+        </div>
+
+        <div class="ios-section-lbl">PRIVACY</div>
+        <div class="ios-group">
+          <label class="ios-row">
+            <span>🔒 4-Digit Pink Passcode</span>
+            <input type="checkbox" id="set-pin-enabled" class="ios-switch" />
+          </label>
+          <div id="pin-settings-extra" class="hidden">
+            <div class="ios-row">
+              <label for="set-pin-autolock">Auto-Lock</label>
+              <select id="set-pin-autolock" class="ios-inline-select">
+                <option value="immediate">Immediately</option>
+                <option value="5min">After 5 Minutes</option>
+              </select>
+            </div>
+            <button type="button" class="ios-row ios-action-row" id="btn-change-pin">Change Passcode</button>
+          </div>
+        </div>
+
+        <div class="ios-section-lbl">OFFLINE BACKUP &amp; PC → IPHONE SYNC</div>
+        <div class="ios-group">
+          <div class="ios-row-stack"><div id="backup-status-badge" class="backup-pill">Never backed up yet</div></div>
+          <button type="button" class="ios-row ios-action-row" id="btn-export-backup">⬇️ 1-Tap Export Backup (.json)</button>
+          <input type="file" id="file-backup-input" accept=".json,application/json" hidden />
+          <button type="button" class="ios-row ios-action-row" id="btn-merge-backup">🔀 Merge Backup (Keeps Reading Spots)</button>
+          <button type="button" class="ios-row ios-action-row danger-txt" id="btn-overwrite-backup">♻️ Overwrite Restore Backup</button>
+        </div>
+
+        <div class="ios-section-lbl">OFFLINE CACHE</div>
+        <div class="ios-group">
+          <div class="ios-row">
+            <span id="sw-version-label" class="muted small-text">Checking...</span>
+            <button type="button" class="btn btn-soft btn-sm" id="btn-check-update">Check Updates</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FOLDERS & SERIES SHEET ================= -->
+  <div id="modal-folders-hub" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet tall-sheet">
+      <div class="grabber"></div>
+      <div class="sheet-header">
+        <button class="text-btn" id="btn-new-folder">＋ New</button>
+        <h3>Folders &amp; Series</h3>
+        <button class="text-btn" data-close>Done</button>
+      </div>
+      <div class="sheet-body form-stack">
+        <div id="folders-grid" class="folders-grid"></div>
+        <div id="series-section" class="hidden">
+          <div class="ios-section-lbl">AUTO-GROUPED SERIES</div>
+          <div id="series-list" class="ios-group" style="margin-top:6px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= STATS & QUOTES SHEET ================= -->
+  <div id="modal-stats" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet tall-sheet">
+      <div class="grabber"></div>
+      <div class="sheet-header"><h3>Stats &amp; Quotes</h3><button class="text-btn" data-close>Done</button></div>
+      <div id="stats-body" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= ADD / EDIT / DETAIL / FILTER SHEETS ================= -->
+  <div id="modal-add-choice" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet">
+      <div class="grabber"></div>
+      <div class="sheet-header"><h3>Add to Library</h3><button class="text-btn" data-close>Done</button></div>
+      <div class="sheet-body form-stack">
+        <div id="drop-zone" class="drop-zone">
+          <div class="drop-icon">📥</div>
+          <strong>Import AO3 HTML File(s)</strong>
+          <p class="muted small-text">Pick 1 or many .html files (or drag &amp; drop on PC). Auto-pulls tags, series, one-shots, chapters &amp; safely updates WIPs.</p>
+          <input type="file" id="file-html-input" accept=".html,.htm,text/html" multiple hidden />
+          <button class="btn btn-primary" id="btn-pick-html">Choose AO3 HTML File(s)</button>
+        </div>
+        <button class="btn btn-soft full-width" id="btn-open-manual-add">✍️ Copy &amp; Paste / Manual Fic</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-wip-conflict" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet compact-sheet">
+      <div class="grabber"></div>
+      <div class="sheet-header"><h3>Fic Already Saved</h3><button class="text-btn" data-close>Cancel</button></div>
+      <div class="sheet-body form-stack">
+        <p id="wip-conflict-msg"></p>
+        <p class="muted small-text">Updating keeps your cover, hearts, notes, quotes, folders &amp; reading spot untouched.</p>
+        <button class="btn btn-primary full-width" id="btn-wip-update">✨ Update Existing WIP</button>
+        <button class="btn btn-soft full-width" id="btn-wip-new">Save as Separate Copy</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-fic-editor" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet tall-sheet">
+      <div class="grabber"></div>
+      <div class="sheet-header"><h3 id="editor-modal-title">Add Fic</h3><button class="text-btn" data-close>Cancel</button></div>
+      <form id="fic-editor-form" class="sheet-body form-stack">
+        <input type="hidden" id="edit-fic-id" />
+        <div class="cover-upload-row">
+          <div id="edit-cover-preview" class="cover-preview-box"><span>Cover</span></div>
+          <div class="form-stack" style="gap:6px;">
+            <label class="field-label">Cover Photo</label>
+            <input type="file" id="edit-cover-input" accept="image/*" hidden />
+            <div class="row-gap">
+              <button type="button" class="btn btn-soft btn-sm" id="btn-upload-cover">Choose Photo</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-remove-cover">Remove</button>
+            </div>
+          </div>
+        </div>
+        <div class="field-group"><label class="field-label" for="edit-title">Title *</label><input type="text" id="edit-title" required /></div>
+        <div class="two-col">
+          <div class="field-group"><label class="field-label" for="edit-author">Author</label><input type="text" id="edit-author" /></div>
+          <div class="field-group"><label class="field-label" for="edit-rating">AO3 Rating</label>
+            <select id="edit-rating"><option value="G">G — General</option><option value="T">T — Teen</option><option value="M">M — Mature</option><option value="E">E — Explicit</option><option value="NR">NR — Not Rated</option></select>
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="field-group"><label class="field-label" for="edit-status">Status</label>
+            <select id="edit-status"><option value="unread">Unread</option><option value="reading">Reading</option><option value="finished">Finished</option></select>
+          </div>
+          <label class="ios-row" style="padding:18px 0 0;"><span>✦ One-Shot</span><input type="checkbox" id="edit-oneshot" class="ios-switch" /></label>
+        </div>
+        <div class="two-col">
+          <div class="field-group"><label class="field-label" for="edit-series-name">Series Name</label><input type="text" id="edit-series-name" placeholder="Optional" /></div>
+          <div class="field-group"><label class="field-label" for="edit-series-part">Part #</label><input type="number" id="edit-series-part" min="1" placeholder="1" /></div>
+        </div>
+        <div class="field-group"><label class="field-label">Fandoms</label>
+          <div class="tag-input-box"><div class="tag-pills-list" id="pills-fandoms"></div><input type="text" class="tag-text-input" id="input-fandoms" placeholder="Type 2+ letters (e.g. League of Legends RPF)" autocomplete="off" /><div class="tag-suggest-menu hidden" id="suggest-fandoms"></div></div>
+        </div>
+        <div class="field-group"><label class="field-label">Ships</label>
+          <div class="tag-input-box"><div class="tag-pills-list" id="pills-ships"></div><input type="text" class="tag-text-input" id="input-ships" placeholder="e.g. Chovy/Faker, Guma/Keria..." autocomplete="off" /><div class="tag-suggest-menu hidden" id="suggest-ships"></div></div>
+        </div>
+        <div class="field-group"><label class="field-label">Characters</label>
+          <div class="tag-input-box"><div class="tag-pills-list" id="pills-characters"></div><input type="text" class="tag-text-input" id="input-characters" placeholder="e.g. Faker, Chovy, Keria, Doran..." autocomplete="off" /><div class="tag-suggest-menu hidden" id="suggest-characters"></div></div>
+        </div>
+        <div class="field-group"><label class="field-label">Additional Tags</label>
+          <div class="tag-input-box"><div class="tag-pills-list" id="pills-tags"></div><input type="text" class="tag-text-input" id="input-tags" placeholder="e.g. Slow Burn, Fluff, Chatfic..." autocomplete="off" /><div class="tag-suggest-menu hidden" id="suggest-tags"></div></div>
+        </div>
+        <div class="field-group"><label class="field-label" for="edit-summary">Summary</label><textarea id="edit-summary" rows="3"></textarea></div>
+        <div id="manual-paste-section" class="field-group"><label class="field-label" for="edit-paste-content">Fic Text (Paste)</label><textarea id="edit-paste-content" rows="7" placeholder="Paste text (use ===CHAPTER=== on its own line to split chapters)"></textarea></div>
+        <button type="submit" class="btn btn-primary full-width">Save Fic ♥</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-add-chapter" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet tall-sheet">
+      <div class="grabber"></div>
+      <div class="sheet-header"><h3>Add Chapter</h3><button class="text-btn" data-close>Cancel</button></div>
+      <form id="add-chapter-form" class="sheet-body form-stack">
+        <input type="hidden" id="add-ch-fic-id" />
+        <div class="field-group"><label class="field-label" for="add-ch-title">Chapter Title</label><input type="text" id="add-ch-title" /></div>
+        <div class="field-group"><label class="field-label" for="add-ch-notes">Author's Notes (optional)</label><textarea id="add-ch-notes" rows="2"></textarea></div>
+        <div class="field-group"><label class="field-label" for="add-ch-content">Chapter Text *</label><textarea id="add-ch-content" rows="10" required></textarea></div>
+        <button type="submit" class="btn btn-primary full-width">Save Chapter ♥</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-fic-detail" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet tall-sheet">
+      <div class="grabber"></div>
+      <div class="sheet-header"><button class="text-btn" id="btn-detail-edit">Edit</button><h3>Fic Details</h3><button class="text-btn" data-close>Done</button></div>
+      <div id="detail-body" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <div id="modal-filters" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet tall-sheet">
+      <div class="grabber"></div>
+      <div class="sheet-header"><button class="text-btn" id="btn-filters-reset">Reset</button><h3>Filters</h3><button class="text-btn" data-close>Done</button></div>
+      <div class="sheet-body">
+        <p class="muted small-text" style="margin-top:0;">Tap once = <strong class="hint-inc">✓ Include</strong> · Tap twice = <strong class="hint-exc">✕ Exclude</strong></p>
+        <div class="filter-section"><label class="field-label">Word Count</label>
+          <div class="chip-wrap" id="filter-word-ranges">
+            <button class="filter-chip" data-wrange="all">Any</button>
+            <button class="filter-chip" data-wrange="lt5k">&lt; 5k</button>
+            <button class="filter-chip" data-wrange="5k-20k">5k–20k</button>
+            <button class="filter-chip" data-wrange="20k-50k">20k–50k</button>
+            <button class="filter-chip" data-wrange="50k+">50k+</button>
+          </div>
+        </div>
+        <div class="filter-section"><label class="field-label">Rating</label><div class="chip-wrap" id="filter-ratings"></div></div>
+        <div class="filter-section"><label class="field-label">Fandoms</label><div class="chip-wrap" id="filter-fandoms"></div></div>
+        <div class="filter-section"><label class="field-label">Ships</label><div class="chip-wrap" id="filter-ships"></div></div>
+        <div class="filter-section"><label class="field-label">Characters</label><div class="chip-wrap" id="filter-characters"></div></div>
+        <div class="filter-section"><label class="field-label">Tags</label><div class="chip-wrap" id="filter-tags"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-folder-editor" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet compact-sheet">
+      <div class="grabber"></div>
+      <div class="sheet-header"><h3 id="folder-modal-title">New Folder</h3><button class="text-btn" data-close>Cancel</button></div>
+      <form id="folder-form" class="sheet-body form-stack">
+        <input type="hidden" id="folder-edit-id" />
+        <div class="two-col-emoji">
+          <div class="field-group"><label class="field-label" for="folder-emoji">Emoji</label><input type="text" id="folder-emoji" placeholder="🎀" maxlength="10" /></div>
+          <div class="field-group"><label class="field-label" for="folder-name">Name *</label><input type="text" id="folder-name" required placeholder="Comfort Rereads" /></div>
+        </div>
+        <p class="muted small-text">Deleting a folder never deletes your fics.</p>
+        <button type="submit" class="btn btn-primary full-width">Save Folder</button>
+        <button type="button" class="btn btn-danger full-width hidden" id="btn-delete-folder">Delete Folder</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-folder-picker" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet compact-sheet">
+      <div class="grabber"></div>
+      <div class="sheet-header"><h3 id="folder-picker-title">Folders</h3><button class="text-btn" data-close>Cancel</button></div>
+      <div class="sheet-body form-stack">
+        <div id="folder-picker-list" class="check-list"></div>
+        <button class="btn btn-primary full-width" id="btn-save-folder-picker">Save ♥</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-random" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-sheet compact-sheet">
+      <div class="grabber"></div>
+      <div class="sheet-header"><h3>🎲 Picked For You</h3><button class="text-btn" data-close>Done</button></div>
+      <div id="random-body" class="sheet-body"></div>
+      <div class="sheet-footer">
+        <button class="btn btn-soft" id="btn-random-reroll">Roll Again</button>
+        <button class="btn btn-primary" id="btn-random-read">Read Now ♥</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FULLSCREEN READER ================= -->
+  <div id="reader-view" class="reader-view hidden" data-rtheme="pink">
+    <div id="reader-dim-overlay" class="reader-dim-overlay"></div>
+    <div class="reader-progress-bar"><div id="reader-progress-fill" class="reader-progress-fill"></div></div>
+
+    <header class="reader-topbar">
+      <button class="circle-btn" id="btn-reader-back" aria-label="Back">‹</button>
+      <div class="reader-title-wrap">
+        <div id="reader-fic-title" class="reader-fic-title"></div>
+        <select id="reader-chapter-select" class="reader-ch-select" aria-label="Chapter"></select>
+      </div>
+      <div class="row-gap">
+        <button class="circle-btn" id="btn-reader-search" aria-label="Search in fic">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        </button>
+        <button class="circle-btn" id="btn-reader-quotes" aria-label="Quotes">❝</button>
+        <button class="circle-btn" id="btn-reader-aa" aria-label="Appearance" style="font-weight:700;font-size:0.9rem;">Aa</button>
+      </div>
+    </header>
+
+    <div id="reader-scroll" class="reader-scroll">
+      <article id="reader-content-wrap" class="reader-content-wrap">
+        <div id="reader-chapter-header" class="reader-ch-header"></div>
+        <div id="reader-notes-begin"></div>
+        <div id="reader-body" class="reader-body"></div>
+        <div id="reader-notes-end"></div>
+        <div id="reader-end-card" class="reader-end-card"></div>
+      </article>
+    </div>
+
+    <div id="quote-float-bar" class="quote-float-bar hidden">
+      <button id="btn-save-highlight" class="btn btn-primary">♥ Save Highlighted Quote</button>
+    </div>
+
+    <footer class="reader-bottombar">
+      <button class="btn btn-soft btn-sm" id="btn-prev-ch">‹ Prev</button>
+      <div id="reader-meta-pill" class="reader-meta-pill">Ch 1/1</div>
+      <button class="btn btn-soft btn-sm" id="btn-next-ch">Next ›</button>
+    </footer>
+
+    <div id="reader-aa-panel" class="reader-popover hidden">
+      <div class="grabber"></div>
+      <div class="popover-head"><strong>Appearance</strong><button class="text-btn" data-close-pop>Done</button></div>
+      <div class="popover-body form-stack">
+        <div class="rtheme-swatches" id="rtheme-swatches">
+          <button data-rtheme="pink" class="swatch swatch-pink">Pink</button>
+          <button data-rtheme="white" class="swatch swatch-white">White</button>
+          <button data-rtheme="sepia" class="swatch swatch-sepia">Sepia</button>
+          <button data-rtheme="dark" class="swatch swatch-dark">Dark</button>
+          <button data-rtheme="black" class="swatch swatch-black">Black</button>
+        </div>
+        <select id="reader-font-select">
+          <option value="clean">Clean Sans</option><option value="georgia">Georgia</option>
+          <option value="iowan">Apple Books (Iowan)</option><option value="baskerville">Baskerville</option>
+          <option value="rounded">Soft Rounded</option><option value="typewriter">Typewriter</option>
+          <option value="playful">Playful</option>
+        </select>
+        <div class="slider-row"><label>Text Size <span id="val-fontsize">17px</span></label><input type="range" id="range-fontsize" min="13" max="26" step="1" /></div>
+        <div class="slider-row"><label>Line Spacing <span id="val-lineheight">1.7</span></label><input type="range" id="range-lineheight" min="1.3" max="2.2" step="0.05" /></div>
+        <div class="slider-row"><label>Margins <span id="val-margins">18px</span></label><input type="range" id="range-margins" min="10" max="42" step="2" /></div>
+        <div class="slider-row"><label>🌙 Extra-Dim <span id="val-dim">0%</span></label><input type="range" id="range-dim" min="0" max="65" step="5" /></div>
+        <label class="ios-row" style="padding:4px 0;"><span>Collapse Author's Notes</span><input type="checkbox" id="reader-collapse-notes" class="ios-switch" /></label>
+      </div>
+    </div>
+
+    <div id="reader-search-panel" class="reader-popover hidden">
+      <div class="grabber"></div>
+      <div class="popover-head"><strong>Find in Fic</strong><button class="text-btn" data-close-pop>Done</button></div>
+      <div class="popover-body form-stack">
+        <input type="search" id="reader-search-input" placeholder="Search across all chapters..." autocomplete="off" />
+        <div id="reader-search-results" class="search-results-list"></div>
+      </div>
+    </div>
+
+    <div id="reader-quotes-panel" class="reader-popover hidden">
+      <div class="grabber"></div>
+      <div class="popover-head"><strong>Saved Quotes</strong><button class="text-btn" data-close-pop>Done</button></div>
+      <div class="popover-body form-stack">
+        <form id="quick-quote-form" class="row-gap">
+          <input type="text" id="quick-quote-input" placeholder="Add quote from this chapter..." />
+          <button type="submit" class="btn btn-primary btn-sm">♥</button>
+        </form>
+        <div id="reader-quotes-list" class="quotes-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
