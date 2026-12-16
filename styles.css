@@ -844,3 +844,47 @@ body.dark-mode .pin-key { background: rgba(255, 255, 255, 0.1); }
 .form-stack > * {
   flex-shrink: 0;
 }
+/* ========== AUTO-CLEAN FIC SPACING ========== */
+.reader-body {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+.reader-body.align-book {
+  text-align: justify;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+.ao3-p-break {
+  display: block;
+  height: 1.05em;
+}
+.ao3-scene-break {
+  display: block;
+  height: 2em;
+  position: relative;
+}
+.ao3-scene-break::after {
+  content: "♡";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 0.85em;
+  opacity: 0.45;
+}
+.ao3-empty-gap {
+  height: 0.9em;
+  margin: 0 !important;
+}
+.ao3-clean-hr {
+  border: none;
+  border-top: 1px dashed var(--r-border);
+  margin: 2em auto;
+  width: 48%;
+}
+.ao3-scene-sym {
+  text-align: center !important;
+  margin: 1.6em 0 !important;
+  letter-spacing: 0.25em;
+  opacity: 0.72;
+}
