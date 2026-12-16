@@ -5,7 +5,7 @@
 const state = {
   fics: [],
   folders: [],
-  settings: { ...DEFAULT_SETTINGS },
+  settings: { ...DEFAULT_SETTINGS, cleanSpacing: true, readerAlign: 'left' },
   learnedTags: { fandoms: [], ships: [], characters: [], tags: [] },
   filters: {
     search: '', status: 'all', folderId: null, seriesName: null,
@@ -56,9 +56,27 @@ async function init() {
   ]);
   state.fics = fics || [];
   state.folders = (folders || []).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  state.settings = { ...DEFAULT_SETTINGS, ...(savedSettings?.value || {}) };
+  state.settings = { ...DEFAULT_SETTINGS, cleanSpacing: true, readerAlign: 'left', ...(savedSettings?.value || {}) };
   state.filters.sortBy = state.settings.sortBy || 'recent';
   state.learnedTags = { fandoms: [], ships: [], characters: [], tags: [], ...(savedLearned?.value || {}) };
+
+  // Inject Spacing & Alignment controls cleanly into Aa menu
+  const aaBody = $('#reader-aa-panel .popover-body');
+  if (aaBody && !$('#reader-clean-spacing')) {
+    aaBody.insertAdjacentHTML('beforeend', `
+      <label class="ios-row" style="padding:6px 0;border-bottom:none;">
+        <span>✨ Auto-Clean Weird Spacing</span>
+        <input type="checkbox" id="reader-clean-spacing" class="ios-switch" />
+      </label>
+      <div class="ios-row-stack" style="padding:4px 0;border-bottom:none;">
+        <label>Text Alignment</label>
+        <div class="segmented" id="reader-align-seg">
+          <button type="button" data-ralign="left">Left</button>
+          <button type="button" data-ralign="book">Book (Justify)</button>
+        </div>
+      </div>
+    `);
+  }
 
   applyVisualSettings();
   bindEvents();
@@ -100,6 +118,7 @@ function applyVisualSettings() {
   wrap.style.lineHeight = `${s.readerLineHeight || 1.72}`;
   wrap.style.paddingLeft = `${s.readerMargins || 18}px`;
   wrap.style.paddingRight = `${s.readerMargins || 18}px`;
+  $('#reader-body').classList.toggle('align-book', s.readerAlign === 'book');
   $('#reader-dim-overlay').style.opacity = `${(s.readerDim || 0) / 100}`;
   $('#fic-container').className = `fic-container view-${s.viewMode || 'list'}`;
   updateHeaderContext();
@@ -139,7 +158,7 @@ function registerServiceWorker() {
       const nw = reg.installing;
       nw?.addEventListener('statechange', () => {
         if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-          showToast('Update ready! Open Settings → Check Updates ✨', 3500);
+          showToast('Update ready! Tap Settings → Check Updates ✨', 3500);
         }
       });
     });
@@ -313,7 +332,6 @@ function renderLibrary() {
     return;
   }
 
-  // Spacious, clean AO3-inspired iPhone List Cards
   box.innerHTML = list.map((fic) => {
     const pct = ficProgressPct(fic);
     const plainSum = (fic.summary || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -402,7 +420,6 @@ function openFoldersHub() {
         </div>`;
     }).join('')}`;
 
-  // Auto-grouped AO3 Series
   const seriesMap = new Map();
   state.fics.forEach((f) => {
     if (!f.seriesName) return;
@@ -798,7 +815,7 @@ async function handleBackupRestore(file, mode) {
       state.fics = data.fics;
       state.folders = data.folders || [];
       state.learnedTags = data.learnedTags || { fandoms: [], ships: [], characters: [], tags: [] };
-      if (data.settings) state.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+      if (data.settings) state.settings = { ...DEFAULT_SETTINGS, cleanSpacing: true, readerAlign: 'left', ...data.settings };
       for (const f of state.fics) await DB.put('fics', f);
       for (const fl of state.folders) await DB.put('folders', fl);
       await DB.put('meta', { key: 'learnedTags', value: state.learnedTags });
@@ -835,6 +852,129 @@ async function handleBackupRestore(file, mode) {
     renderAll();
     showToast(`Merged! +${added} new, ${synced} synced (reading spots safe) ♥`, 3800);
   } catch { showToast('Invalid backup .json file'); }
+}
+
+/* ================= AUTO-CLEAN WEIRD AO3 SPACING ================= */
+function cleanChapterSpacing(rawHtml = '') {
+  if (!rawHtml) return '';
+  const doc = new DOMParser().parseFromString(`<div>${rawHtml}</div>`, 'text/html');
+  const root = doc.body.firstChild;
+  if (!root) return rawHtml;
+
+  // 1. Clean non-breaking spaces, tabs, and double spaces inside text
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let txtNode;
+  while ((txtNode = walker.nextNode())) {
+    txtNode.nodeValue = txtNode.nodeValue.replace(/[\u00a0\t]+/g, ' ').replace(/ {2,}/g, ' ');
+  }
+
+  // 2. Turn Google Docs / Apple Notes solo <div> lines into <p> paragraphs
+  root.querySelectorAll('div').forEach((div) => {
+    if (!div.querySelector('p, div, blockquote, hr, ul, ol, h1, h2, h3, h4, h5, h6, table')) {
+      const p = doc.createElement('p');
+      while (div.firstChild) p.appendChild(div.firstChild);
+      div.replaceWith(p);
+    }
+  });
+
+  // 3. Fix crooked indents, double <br> bricks, and broken mid-sentence wraps
+  root.querySelectorAll('p, li').forEach((p) => {
+    if (p.firstChild?.nodeType === 3) p.firstChild.nodeValue = p.firstChild.nodeValue.replace(/^\s+/, '');
+    if (p.lastChild?.nodeType === 3) p.lastChild.nodeValue = p.lastChild.nodeValue.replace(/\s+$/, '');
+
+    while (p.firstChild && (p.firstChild.nodeName === 'BR' || (p.firstChild.nodeType === 3 && !p.firstChild.nodeValue.trim()))) {
+      p.firstChild.remove();
+    }
+    while (p.lastChild && (p.lastChild.nodeName === 'BR' || (p.lastChild.nodeType === 3 && !p.lastChild.nodeValue.trim()))) {
+      p.lastChild.remove();
+    }
+
+    Array.from(p.querySelectorAll('br')).forEach((br) => {
+      if (!br.parentNode) return;
+      const run = [br];
+      let cur = br.nextSibling;
+      while (cur) {
+        if (cur.nodeName === 'BR') { run.push(cur); cur = cur.nextSibling; }
+        else if (cur.nodeType === 3 && !cur.nodeValue.trim()) { cur = cur.nextSibling; }
+        else break;
+      }
+      if (run.length >= 2) {
+        const sp = doc.createElement('span');
+        sp.className = run.length >= 4 ? 'ao3-scene-break' : 'ao3-p-break';
+        br.replaceWith(sp);
+        run.slice(1).forEach((b) => b.remove());
+        return;
+      }
+      const prevTxt = (br.previousSibling?.textContent || '').trimEnd();
+      const nextTxt = (br.nextSibling?.textContent || '').trimStart();
+      if (prevTxt && nextTxt && /[a-zA-Z0-9,]$/.test(prevTxt) && /^[a-z]/.test(nextTxt)) {
+        br.replaceWith(doc.createTextNode(' '));
+      }
+    });
+
+    // If an entire wall of prose used single <br> after periods instead of real paragraphs
+    const remBrs = Array.from(p.querySelectorAll('br'));
+    if (remBrs.length >= 3 && p.textContent.trim().length / (remBrs.length + 1) > 75) {
+      remBrs.forEach((br) => {
+        const prevTxt = (br.previousSibling?.textContent || '').trimEnd();
+        if (/[.!?"”’'…—~*]$/.test(prevTxt)) {
+          const sp = doc.createElement('span');
+          sp.className = 'ao3-p-break';
+          br.replaceWith(sp);
+        }
+      });
+    }
+  });
+
+  // 4. Remove double-spaced blank <p>s & collapse 2+ blank lines into clean scene breaks
+  const isEmpty = (el) => !el.querySelector('img, hr') && el.textContent.replace(/[\s\u00a0]/g, '').length === 0;
+  const blocks = Array.from(root.children);
+  const totalP = blocks.filter((b) => b.nodeName === 'P').length;
+  const singleEmpties = blocks.filter((b, i) =>
+    b.nodeName === 'P' && isEmpty(b) && !(blocks[i - 1] && isEmpty(blocks[i - 1])) && !(blocks[i + 1] && isEmpty(blocks[i + 1]))
+  ).length;
+  const isDoubleSpaced = singleEmpties >= 3 && totalP > 0 && (singleEmpties / totalP) > 0.18;
+
+  let streak = [];
+  const flush = (isEdge) => {
+    if (!streak.length) return;
+    if (isEdge) { streak.forEach((e) => e.remove()); }
+    else if (streak.length >= 2) {
+      const hr = doc.createElement('hr');
+      hr.className = 'ao3-clean-hr';
+      streak[0].replaceWith(hr);
+      streak.slice(1).forEach((e) => e.remove());
+    } else if (isDoubleSpaced) {
+      streak[0].remove();
+    } else {
+      streak[0].className = 'ao3-empty-gap';
+      streak[0].innerHTML = '';
+    }
+    streak = [];
+  };
+
+  blocks.forEach((el, idx) => {
+    if ((el.nodeName === 'P' || el.nodeName === 'DIV') && isEmpty(el)) streak.push(el);
+    else flush(idx === streak.length);
+  });
+  flush(true);
+
+  // 5. Clean oversized ____ / ---- lines or center *** scene symbols
+  root.querySelectorAll('p').forEach((p) => {
+    const t = p.textContent.trim();
+    const compact = t.replace(/\s+/g, '');
+    if (compact.length >= 3 && compact.length <= 60 && /^[-_=*~•·♡♥✦✧]+$/.test(compact)) {
+      if (/^[-_=]{4,}$/.test(compact)) {
+        const hr = doc.createElement('hr');
+        hr.className = 'ao3-clean-hr';
+        p.replaceWith(hr);
+      } else {
+        p.classList.add('ao3-scene-sym');
+      }
+    }
+  });
+
+  return root.innerHTML;
 }
 
 /* ================= FULLSCREEN READER ================= */
@@ -874,6 +1014,8 @@ function syncReaderUI() {
   $('#range-margins').value = s.readerMargins || 18; $('#val-margins').textContent = `${s.readerMargins || 18}px`;
   $('#range-dim').value = s.readerDim || 0; $('#val-dim').textContent = `${s.readerDim || 0}%`;
   $('#reader-collapse-notes').checked = !!s.collapseNotes;
+  if ($('#reader-clean-spacing')) $('#reader-clean-spacing').checked = s.cleanSpacing !== false;
+  $$('#reader-align-seg button').forEach((b) => b.classList.toggle('active', b.dataset.ralign === (s.readerAlign || 'left')));
 }
 
 function renderReaderChapter(restoreScroll = false, highlightTerm = '') {
@@ -894,7 +1036,8 @@ function renderReaderChapter(restoreScroll = false, highlightTerm = '') {
   $('#reader-notes-begin').innerHTML = nb;
 
   const bodyEl = $('#reader-body');
-  bodyEl.innerHTML = ch.content || '<p class="muted">(Empty chapter)</p>';
+  const rawHtml = ch.content || '<p class="muted">(Empty chapter)</p>';
+  bodyEl.innerHTML = state.settings.cleanSpacing !== false ? cleanChapterSpacing(rawHtml) : rawHtml;
 
   let ne = '';
   if (ch.notesEnd) ne += `<details class="an-box" ${openAttr}><summary>📝 Chapter End Notes</summary>${ch.notesEnd}</details>`;
@@ -1064,7 +1207,6 @@ function bindEvents() {
     if (e.target.matches('[data-close-pop]')) closeReaderPopovers();
   });
 
-  // Main Page Top & Search
   $('#btn-add-menu').addEventListener('click', () => openModal('#modal-add-choice'));
   $('#btn-empty-add').addEventListener('click', () => openModal('#modal-add-choice'));
   $('#btn-settings').addEventListener('click', openSettingsModal);
@@ -1105,7 +1247,6 @@ function bindEvents() {
   $('#btn-bulk-done').addEventListener('click', exitBulk);
   $('#btn-bulk-folder').addEventListener('click', () => state.selectedIds.size ? openFolderPicker(Array.from(state.selectedIds)) : showToast('Tap fics to select them first'));
 
-  // Library Card Clicks
   $('#fic-container').addEventListener('click', (e) => {
     const tag = e.target.closest('[data-tap-cat]');
     if (tag && !state.bulkMode) { e.stopPropagation(); state.filters[tag.dataset.tapCat][tag.dataset.tapVal] = 1; renderAll(); return showToast(`Filtered: ${tag.dataset.tapVal}`); }
@@ -1121,7 +1262,6 @@ function bindEvents() {
     } else openFicDetail(id);
   });
 
-  // Settings & Tools Sheet Actions
   $('#btn-tool-random').addEventListener('click', () => { closeModal('#modal-settings'); pickRandomFic(); });
   $('#btn-tool-stats').addEventListener('click', () => { closeModal('#modal-settings'); openStatsModal(); });
   $('#btn-tool-folders').addEventListener('click', () => { closeModal('#modal-settings'); openFoldersHub(); });
@@ -1169,7 +1309,6 @@ function bindEvents() {
   $('#file-backup-input').addEventListener('change', (e) => { if (e.target.files?.[0]) handleBackupRestore(e.target.files[0], state.backupRestoreMode); e.target.value = ''; });
   $('#btn-check-update').addEventListener('click', checkAppUpdate);
 
-  // Folders Hub & Stats Clicks
   $('#btn-new-folder').addEventListener('click', () => openFolderEditor(null));
   $('#folders-grid').addEventListener('click', (e) => {
     const ed = e.target.closest('[data-edit-fld]');
@@ -1191,7 +1330,6 @@ function bindEvents() {
     if (q) { closeModal('#modal-stats'); openFicDetail(q.dataset.openFicStat); }
   });
 
-  // Import & Drag-Drop
   $('#btn-pick-html').addEventListener('click', () => $('#file-html-input').click());
   $('#file-html-input').addEventListener('change', (e) => { handleHtmlFiles(e.target.files); e.target.value = ''; });
   $('#btn-open-manual-add').addEventListener('click', () => { closeModal('#modal-add-choice'); openFicEditor(null); });
@@ -1217,7 +1355,6 @@ function bindEvents() {
     state.pendingConflict = null; closeModal('#modal-wip-conflict'); renderAll(); showToast('Saved copy ♥');
   });
 
-  // Fic Editor, Cover & Tag Autocomplete
   $('#btn-upload-cover').addEventListener('click', () => $('#edit-cover-input').click());
   $('#edit-cover-input').addEventListener('change', async (e) => {
     if (!e.target.files?.[0]) return;
@@ -1279,7 +1416,6 @@ function bindEvents() {
     }
   });
 
-  // Add Chapter
   $('#add-chapter-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fic = state.fics.find((f) => f.id === $('#add-ch-fic-id').value);
@@ -1292,7 +1428,6 @@ function bindEvents() {
     await DB.put('fics', fic); closeModal('#modal-add-chapter'); renderAll(); openFicDetail(fic.id); showToast('Chapter added ♥');
   });
 
-  // Fic Detail Actions
   $('#btn-detail-edit').addEventListener('click', () => { const id = state.detailFicId; closeModal('#modal-fic-detail'); openFicEditor(id); });
   $('#detail-body').addEventListener('click', async (e) => {
     const fic = state.fics.find((f) => f.id === state.detailFicId); if (!fic) return;
@@ -1323,7 +1458,6 @@ function bindEvents() {
     if (inp.value.trim()) { await saveQuote(state.detailFicId, inp.value, 0); openFicDetail(state.detailFicId); }
   });
 
-  // Filters, Folder Editor/Picker & Random
   $('#modal-filters').addEventListener('click', (e) => {
     const wr = e.target.closest('[data-wrange]'); if (wr) { state.filters.wordRange = wr.dataset.wrange; openFiltersDrawer(); return renderAll(); }
     const ch = e.target.closest('[data-fcat]');
@@ -1371,12 +1505,10 @@ function bindEvents() {
   $('#btn-random-reroll').addEventListener('click', pickRandomFic);
   $('#btn-random-read').addEventListener('click', () => { if (state.randomPickId) openReader(state.randomPickId, null); });
 
-  // PIN Keypad
   $$('.pin-key[data-digit]').forEach((b) => b.addEventListener('click', () => handlePinDigit(b.dataset.digit)));
   $('#pin-back-btn').addEventListener('click', () => { state.pinBuffer = state.pinBuffer.slice(0, -1); updatePinDots(); });
   $('#pin-cancel-btn').addEventListener('click', () => $('#pin-overlay').classList.add('hidden'));
 
-  // Reader Events
   $('#btn-reader-back').addEventListener('click', closeReader);
   $('#reader-chapter-select').addEventListener('change', (e) => { saveReadingPos(); state.readerChapterIndex = Number(e.target.value); renderReaderChapter(false); });
   $('#btn-prev-ch').addEventListener('click', () => { if (state.readerChapterIndex > 0) { saveReadingPos(); state.readerChapterIndex--; renderReaderChapter(false); } });
@@ -1422,6 +1554,20 @@ function bindEvents() {
   $('#range-dim').addEventListener('input', async (e) => { state.settings.readerDim = Number(e.target.value); $('#val-dim').textContent = `${e.target.value}%`; await saveSettings(); });
   $('#reader-collapse-notes').addEventListener('change', async (e) => { state.settings.collapseNotes = e.target.checked; await saveSettings(); $$('#reader-view .an-box').forEach((d) => { d.open = !e.target.checked; }); });
 
+  $('#reader-clean-spacing')?.addEventListener('change', async (e) => {
+    saveReadingPos();
+    state.settings.cleanSpacing = e.target.checked;
+    await saveSettings();
+    renderReaderChapter(true);
+    showToast(e.target.checked ? 'Auto-Clean Spacing ON ✨' : 'Showing original AO3 spacing');
+  });
+  $('#reader-align-seg')?.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ralign]'); if (!b) return;
+    state.settings.readerAlign = b.dataset.ralign;
+    await saveSettings();
+    syncReaderUI();
+  });
+
   $('#reader-search-input').addEventListener('input', (e) => runInFicSearch(e.target.value));
   $('#reader-search-results').addEventListener('click', (e) => {
     const r = e.target.closest('[data-jump-ch]'); if (!r) return;
@@ -1437,7 +1583,6 @@ function bindEvents() {
     f.quotes = (f.quotes || []).filter((q) => q.id !== b.dataset.readerDelQ); await DB.put('fics', f); renderReaderQuotes();
   });
 
-  // Auto-Save & PIN Auto-Lock + PC Shortcuts
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { saveReadingPos(); state.hiddenAt = Date.now(); }
     else if (state.settings.pinEnabled && state.settings.pinCode && state.hiddenAt) {
