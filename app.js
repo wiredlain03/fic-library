@@ -17,6 +17,8 @@ const state = {
   editorTags: { fandoms: [], ships: [], characters: [], tags: [] },
   editorCover: null,
   detailFicId: null,
+  editChapterIndex: null,
+  editChapterFromReader: false,
   folderPickerTargetIds: [],
   pendingConflict: null,
   randomPickId: null,
@@ -44,8 +46,69 @@ function showToast(msg, ms = 2500) {
 }
 
 function openModal(id) { $(id)?.classList.remove('hidden'); }
-function closeModal(x) { (typeof x === 'string' ? $(x) : x?.closest('.modal'))?.classList.add('hidden'); }
-function closeAllModals() { $$('.modal').forEach((m) => m.classList.add('hidden')); }
+function closeModal(x) {
+  const m = typeof x === 'string' ? $(x) : x?.closest('.modal');
+  if (m) {
+    m.classList.add('hidden');
+    if (m.id === 'modal-add-chapter') m.style.zIndex = '';
+  }
+}
+function closeAllModals() {
+  $$('.modal').forEach((m) => {
+    m.classList.add('hidden');
+    if (m.id === 'modal-add-chapter') m.style.zIndex = '';
+  });
+}
+
+/* ---------- Clean Editable Text <-> Safe HTML (Keeps *italics* & **bold**) ---------- */
+function htmlToEditableText(html = '') {
+  if (!html) return '';
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+  const root = doc.body.firstChild;
+  if (!root) return '';
+
+  const walk = (node) => {
+    if (node.nodeType === 3) return node.nodeValue.replace(/\u00a0/g, ' ');
+    if (node.nodeType !== 1) return '';
+    const tag = node.nodeName.toUpperCase();
+    if (tag === 'BR') return '\n';
+    if (tag === 'HR') return '\n\n---\n\n';
+    let inner = '';
+    node.childNodes.forEach((c) => { inner += walk(c); });
+
+    if (tag === 'EM' || tag === 'I') {
+      const m = inner.match(/^(\s*)([\s\S]*?)(\s*)$/);
+      return m && m[2] ? `${m[1]}*${m[2]}*${m[3]}` : inner;
+    }
+    if (tag === 'STRONG' || tag === 'B') {
+      const m = inner.match(/^(\s*)([\s\S]*?)(\s*)$/);
+      return m && m[2] ? `${m[1]}**${m[2]}**${m[3]}` : inner;
+    }
+    if (['P', 'DIV', 'BLOCKQUOTE', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6'].includes(tag)) {
+      const t = inner.trim();
+      return t ? `${t}\n\n` : '';
+    }
+    return inner;
+  };
+
+  return walk(root).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function editableTextToHtml(text = '') {
+  const cleaned = String(text || '').replace(/\r\n/g, '\n').trim();
+  if (!cleaned) return '';
+  return cleaned.split(/\n{2,}/).map((block) => {
+    const trimmed = block.trim();
+    if (!trimmed) return '';
+    if (/^[-_=]{3,}$/.test(trimmed)) return '<hr>';
+    const html = esc(trimmed)
+      .replace(/\*\*\*([^\s*](?:[^*\n]*?[^\s*])?)\*\*\*/g, '<strong><em>$1</em></strong>')
+      .replace(/\*\*([^\s*](?:[^*\n]*?[^\s*])?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^\s*](?:[^*\n]*?[^\s*])?)\*/g, '<em>$1</em>')
+      .replace(/\n/g, '<br>');
+    return `<p>${html}</p>`;
+  }).filter(Boolean).join('\n');
+}
 
 /* ---------- Boot & Persistence ---------- */
 async function init() {
@@ -60,7 +123,7 @@ async function init() {
   state.filters.sortBy = state.settings.sortBy || 'recent';
   state.learnedTags = { fandoms: [], ships: [], characters: [], tags: [], ...(savedLearned?.value || {}) };
 
-  // Inject Spacing & Alignment controls cleanly into Aa menu
+  // Inject Spacing, Alignment & Edit This Chapter into Aa menu
   const aaBody = $('#reader-aa-panel .popover-body');
   if (aaBody && !$('#reader-clean-spacing')) {
     aaBody.insertAdjacentHTML('beforeend', `
@@ -75,6 +138,17 @@ async function init() {
           <button type="button" data-ralign="book">Book (Justify)</button>
         </div>
       </div>
+      <button type="button" class="btn btn-soft full-width" id="btn-reader-edit-ch">✏️ Edit This Chapter</button>
+    `);
+  }
+
+  // Enhance chapter editor modal with formatting hint + delete chapter button
+  const chForm = $('#add-chapter-form');
+  if (chForm && !$('#btn-delete-chapter')) {
+    $('#add-ch-content').rows = 14;
+    chForm.insertAdjacentHTML('beforeend', `
+      <p class="muted small-text" style="margin:0;">Tip: Use <em>*italics*</em>, <strong>**bold**</strong>, and <code>---</code> on its own line for scene breaks.</p>
+      <button type="button" class="btn btn-danger full-width hidden" id="btn-delete-chapter">Delete This Chapter</button>
     `);
   }
 
@@ -130,8 +204,7 @@ function updateHeaderContext() {
   const fldLabel = $('#active-folder-label');
   if (state.filters.folderId) {
     const fld = state.folders.find((f) => f.id === state.filters.folderId);
-    const txt = fld ? `${fld.emoji || '🎀'} ${fld.name}` : 'Folder';
-    titleEl.textContent = txt;
+    titleEl.textContent = fld ? `${fld.emoji || '🎀'} ${fld.name}` : 'Folder';
     fldLabel.textContent = fld ? fld.name : 'Folder';
     back.classList.remove('hidden');
   } else if (state.filters.seriesName) {
@@ -487,7 +560,27 @@ function openStatsModal() {
   openModal('#modal-stats');
 }
 
-/* ---------- Fic Detail Modal ---------- */
+/* ---------- Fic Detail & Chapter Editor ---------- */
+function openChapterEditor(ficId, chIdx = null, fromReader = false) {
+  const fic = state.fics.find((f) => f.id === ficId);
+  if (!fic) return;
+  state.editChapterIndex = chIdx;
+  state.editChapterFromReader = fromReader;
+
+  const isEdit = chIdx !== null && fic.chapters[chIdx];
+  const ch = isEdit ? fic.chapters[chIdx] : null;
+
+  $('#modal-add-chapter .sheet-header h3').textContent = isEdit ? `Edit Chapter ${chIdx + 1}` : 'Add Chapter';
+  $('#add-ch-fic-id').value = fic.id;
+  $('#add-ch-title').value = isEdit ? ch.title : `Chapter ${fic.chapters.length + 1}`;
+  $('#add-ch-notes').value = isEdit ? htmlToEditableText(ch.notesBegin || '') : '';
+  $('#add-ch-content').value = isEdit ? htmlToEditableText(ch.content || '') : '';
+  $('#btn-delete-chapter')?.classList.toggle('hidden', !(isEdit && fic.chapters.length > 1));
+
+  $('#modal-add-chapter').style.zIndex = fromReader ? '300' : '';
+  openModal('#modal-add-chapter');
+}
+
 function openFicDetail(ficId) {
   const fic = state.fics.find((f) => f.id === ficId);
   if (!fic) return;
@@ -566,7 +659,14 @@ function openFicDetail(ficId) {
 
     <div class="detail-section">
       <div class="row-between"><h4>📖 Chapters (${fic.chapters.length})</h4><button class="btn btn-soft btn-sm" id="btn-detail-add-ch">＋ Chapter</button></div>
-      ${fic.chapters.map((ch, i) => `<div class="chapter-row ${i === chIdx && hasPos ? 'current-ch' : ''}" data-read-ch="${i}"><span>${i + 1}. ${esc(ch.title)}</span><span class="muted small-text">${formatWords(ch.wordCount)}w</span></div>`).join('')}
+      ${fic.chapters.map((ch, i) => `
+        <div class="chapter-row ${i === chIdx && hasPos ? 'current-ch' : ''}" data-read-ch="${i}">
+          <span style="flex:1;min-width:0;padding-right:8px;">${i + 1}. ${esc(ch.title)}</span>
+          <div class="row-gap" style="flex-shrink:0;">
+            <span class="muted small-text">${formatWords(ch.wordCount)}w</span>
+            <button type="button" class="btn btn-soft btn-sm" data-edit-ch="${i}" style="min-height:30px;padding:4px 9px;" aria-label="Edit chapter">✎</button>
+          </div>
+        </div>`).join('')}
     </div>
 
     <div class="detail-section">
@@ -607,7 +707,7 @@ function openFicEditor(ficId = null) {
   $('#edit-oneshot').checked = !!fic?.isOneShot;
   $('#edit-series-name').value = fic?.seriesName || '';
   $('#edit-series-part').value = fic?.seriesPart || '';
-  $('#edit-summary').value = fic ? (fic.summary || '').replace(/<[^>]+>/g, '').trim() : '';
+  $('#edit-summary').value = fic ? htmlToEditableText(fic.summary || '') : '';
   $('#edit-paste-content').value = '';
   $('#manual-paste-section').classList.toggle('hidden', !!fic);
 
@@ -861,14 +961,12 @@ function cleanChapterSpacing(rawHtml = '') {
   const root = doc.body.firstChild;
   if (!root) return rawHtml;
 
-  // 1. Clean non-breaking spaces, tabs, and double spaces inside text
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let txtNode;
   while ((txtNode = walker.nextNode())) {
     txtNode.nodeValue = txtNode.nodeValue.replace(/[\u00a0\t]+/g, ' ').replace(/ {2,}/g, ' ');
   }
 
-  // 2. Turn Google Docs / Apple Notes solo <div> lines into <p> paragraphs
   root.querySelectorAll('div').forEach((div) => {
     if (!div.querySelector('p, div, blockquote, hr, ul, ol, h1, h2, h3, h4, h5, h6, table')) {
       const p = doc.createElement('p');
@@ -877,17 +975,11 @@ function cleanChapterSpacing(rawHtml = '') {
     }
   });
 
-  // 3. Fix crooked indents, double <br> bricks, and broken mid-sentence wraps
   root.querySelectorAll('p, li').forEach((p) => {
     if (p.firstChild?.nodeType === 3) p.firstChild.nodeValue = p.firstChild.nodeValue.replace(/^\s+/, '');
     if (p.lastChild?.nodeType === 3) p.lastChild.nodeValue = p.lastChild.nodeValue.replace(/\s+$/, '');
-
-    while (p.firstChild && (p.firstChild.nodeName === 'BR' || (p.firstChild.nodeType === 3 && !p.firstChild.nodeValue.trim()))) {
-      p.firstChild.remove();
-    }
-    while (p.lastChild && (p.lastChild.nodeName === 'BR' || (p.lastChild.nodeType === 3 && !p.lastChild.nodeValue.trim()))) {
-      p.lastChild.remove();
-    }
+    while (p.firstChild && (p.firstChild.nodeName === 'BR' || (p.firstChild.nodeType === 3 && !p.firstChild.nodeValue.trim()))) p.firstChild.remove();
+    while (p.lastChild && (p.lastChild.nodeName === 'BR' || (p.lastChild.nodeType === 3 && !p.lastChild.nodeValue.trim()))) p.lastChild.remove();
 
     Array.from(p.querySelectorAll('br')).forEach((br) => {
       if (!br.parentNode) return;
@@ -912,7 +1004,6 @@ function cleanChapterSpacing(rawHtml = '') {
       }
     });
 
-    // If an entire wall of prose used single <br> after periods instead of real paragraphs
     const remBrs = Array.from(p.querySelectorAll('br'));
     if (remBrs.length >= 3 && p.textContent.trim().length / (remBrs.length + 1) > 75) {
       remBrs.forEach((br) => {
@@ -926,7 +1017,6 @@ function cleanChapterSpacing(rawHtml = '') {
     }
   });
 
-  // 4. Remove double-spaced blank <p>s & collapse 2+ blank lines into clean scene breaks
   const isEmpty = (el) => !el.querySelector('img, hr') && el.textContent.replace(/[\s\u00a0]/g, '').length === 0;
   const blocks = Array.from(root.children);
   const totalP = blocks.filter((b) => b.nodeName === 'P').length;
@@ -959,10 +1049,8 @@ function cleanChapterSpacing(rawHtml = '') {
   });
   flush(true);
 
-  // 5. Clean oversized ____ / ---- lines or center *** scene symbols
   root.querySelectorAll('p').forEach((p) => {
-    const t = p.textContent.trim();
-    const compact = t.replace(/\s+/g, '');
+    const compact = p.textContent.trim().replace(/\s+/g, '');
     if (compact.length >= 3 && compact.length <= 60 && /^[-_=*~•·♡♥✦✧]+$/.test(compact)) {
       if (/^[-_=]{4,}$/.test(compact)) {
         const hr = doc.createElement('hr');
@@ -1391,7 +1479,7 @@ function bindEvents() {
       status: $('#edit-status').value, isOneShot: $('#edit-oneshot').checked,
       seriesName: $('#edit-series-name').value.trim(),
       seriesPart: parseInt($('#edit-series-part').value, 10) || ($('#edit-series-name').value.trim() ? 1 : null),
-      summary: textToHtmlParagraphs($('#edit-summary').value.trim()),
+      summary: editableTextToHtml($('#edit-summary').value.trim()),
       cover: state.editorCover,
       fandoms: [...state.editorTags.fandoms], ships: [...state.editorTags.ships],
       characters: [...state.editorTags.characters], tags: [...state.editorTags.tags],
@@ -1402,7 +1490,7 @@ function bindEvents() {
       if (fic) { Object.assign(fic, base); await DB.put('fics', fic); await learnTagsFromFic(fic); closeModal('#modal-fic-editor'); renderAll(); if (state.detailFicId === id) openFicDetail(id); showToast('Updated ♥'); }
     } else {
       const parts = ($('#edit-paste-content').value.trim() || '').split(/^\s*===CHAPTER===\s*$/m);
-      const chapters = parts.map((txt, i) => { const html = textToHtmlParagraphs(txt) || '<p></p>'; return { id: uid('ch'), title: parts.length === 1 ? title : `Chapter ${i + 1}`, summary: '', notesBegin: '', notesEnd: '', content: html, wordCount: countWords(html) }; });
+      const chapters = parts.map((txt, i) => { const html = editableTextToHtml(txt) || '<p></p>'; return { id: uid('ch'), title: parts.length === 1 ? title : `Chapter ${i + 1}`, summary: '', notesBegin: '', notesEnd: '', content: html, wordCount: countWords(html) }; });
       const fic = {
         id: uid('fic'), ao3Id: null, ao3Url: '', warnings: [], notesBegin: '', notesEnd: '', ...base,
         chapters, wordCount: chapters.reduce((s, c) => s + c.wordCount, 0),
@@ -1416,16 +1504,73 @@ function bindEvents() {
     }
   });
 
+  // Save Added OR Edited Chapter
   $('#add-chapter-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fic = state.fics.find((f) => f.id === $('#add-ch-fic-id').value);
-    const html = textToHtmlParagraphs($('#add-ch-content').value.trim());
+    const html = editableTextToHtml($('#add-ch-content').value.trim());
     if (!fic || !html) return;
-    fic.chapters.push({ id: uid('ch'), title: $('#add-ch-title').value.trim() || `Chapter ${fic.chapters.length + 1}`, summary: '', notesBegin: textToHtmlParagraphs($('#add-ch-notes').value.trim()), notesEnd: '', content: html, wordCount: countWords(html) });
-    fic.wordCount = fic.chapters.reduce((s, c) => s + c.wordCount, 0);
+
+    const notesHtml = editableTextToHtml($('#add-ch-notes').value.trim());
+    const idx = state.editChapterIndex;
+
+    if (idx !== null && fic.chapters[idx]) {
+      const ch = fic.chapters[idx];
+      ch.title = $('#add-ch-title').value.trim() || `Chapter ${idx + 1}`;
+      ch.notesBegin = notesHtml;
+      ch.content = html;
+      ch.wordCount = countWords(html);
+    } else {
+      fic.chapters.push({
+        id: uid('ch'),
+        title: $('#add-ch-title').value.trim() || `Chapter ${fic.chapters.length + 1}`,
+        summary: '', notesBegin: notesHtml, notesEnd: '',
+        content: html, wordCount: countWords(html)
+      });
+      fic.isOneShot = false;
+    }
+
+    fic.wordCount = fic.chapters.reduce((s, c) => s + (c.wordCount || 0), 0);
     fic.chapterProgressText = `${fic.chapters.length}/${fic.isComplete ? fic.chapters.length : '?'}`;
-    fic.isOneShot = false; fic.dateUpdated = Date.now();
-    await DB.put('fics', fic); closeModal('#modal-add-chapter'); renderAll(); openFicDetail(fic.id); showToast('Chapter added ♥');
+    fic.dateUpdated = Date.now();
+    await DB.put('fics', fic);
+    closeModal('#modal-add-chapter');
+    renderAll();
+
+    if (state.editChapterFromReader && state.readerFicId === fic.id) {
+      renderReaderChapter(true);
+    } else if (state.detailFicId === fic.id) {
+      openFicDetail(fic.id);
+    }
+    showToast(idx !== null ? 'Chapter edits saved ♥' : 'Chapter added ♥');
+  });
+
+  // Delete Individual Chapter
+  $('#btn-delete-chapter')?.addEventListener('click', async () => {
+    const fic = state.fics.find((f) => f.id === $('#add-ch-fic-id').value);
+    const idx = state.editChapterIndex;
+    if (!fic || idx === null || fic.chapters.length <= 1) return;
+    if (!confirm(`Delete “${fic.chapters[idx].title}”?`)) return;
+
+    fic.chapters.splice(idx, 1);
+    fic.wordCount = fic.chapters.reduce((s, c) => s + (c.wordCount || 0), 0);
+    fic.chapterProgressText = `${fic.chapters.length}/${fic.isComplete ? fic.chapters.length : '?'}`;
+    if (fic.readingPos?.chapterIndex >= fic.chapters.length) {
+      fic.readingPos.chapterIndex = Math.max(0, fic.chapters.length - 1);
+      fic.readingPos.scrollRatio = 0;
+    }
+    fic.dateUpdated = Date.now();
+    await DB.put('fics', fic);
+    closeModal('#modal-add-chapter');
+    renderAll();
+
+    if (state.editChapterFromReader && state.readerFicId === fic.id) {
+      state.readerChapterIndex = Math.min(state.readerChapterIndex, fic.chapters.length - 1);
+      renderReaderChapter(false);
+    } else if (state.detailFicId === fic.id) {
+      openFicDetail(fic.id);
+    }
+    showToast('Chapter deleted');
   });
 
   $('#btn-detail-edit').addEventListener('click', () => { const id = state.detailFicId; closeModal('#modal-fic-detail'); openFicEditor(id); });
@@ -1440,7 +1585,8 @@ function bindEvents() {
     const sib = e.target.closest('[data-open-fic]'); if (sib) return openFicDetail(sib.dataset.openFic);
     if (e.target.closest('#btn-detail-folders')) return openFolderPicker([fic.id]);
     const tc = e.target.closest('[data-tap-cat]'); if (tc) { state.filters[tc.dataset.tapCat][tc.dataset.tapVal] = 1; closeModal('#modal-fic-detail'); return renderAll(); }
-    if (e.target.closest('#btn-detail-add-ch')) { $('#add-ch-fic-id').value = fic.id; $('#add-ch-title').value = `Chapter ${fic.chapters.length + 1}`; $('#add-ch-notes').value = ''; $('#add-ch-content').value = ''; return openModal('#modal-add-chapter'); }
+    if (e.target.closest('#btn-detail-add-ch')) return openChapterEditor(fic.id, null, false);
+    const ec = e.target.closest('[data-edit-ch]'); if (ec) { e.stopPropagation(); return openChapterEditor(fic.id, Number(ec.dataset.editCh), false); }
     const cr = e.target.closest('[data-read-ch]'); if (cr) return openReader(fic.id, Number(cr.dataset.readCh));
     const dq = e.target.closest('[data-del-quote]'); if (dq) { fic.quotes = (fic.quotes || []).filter((q) => q.id !== dq.dataset.delQuote); await DB.put('fics', fic); return openFicDetail(fic.id); }
     if (e.target.closest('#btn-save-private-notes')) { fic.privateNotes = $('#detail-private-notes').value; await DB.put('fics', fic); return showToast('Notes saved ♥'); }
@@ -1567,6 +1713,12 @@ function bindEvents() {
     await saveSettings();
     syncReaderUI();
   });
+  $('#btn-reader-edit-ch')?.addEventListener('click', () => {
+    if (!state.readerFicId) return;
+    saveReadingPos();
+    closeReaderPopovers();
+    openChapterEditor(state.readerFicId, state.readerChapterIndex, true);
+  });
 
   $('#reader-search-input').addEventListener('input', (e) => runInFicSearch(e.target.value));
   $('#reader-search-results').addEventListener('click', (e) => {
@@ -1592,7 +1744,11 @@ function bindEvents() {
   });
   document.addEventListener('keydown', (e) => {
     const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
-    if (e.key === 'Escape') { state.readerFicId ? ($$('.reader-popover:not(.hidden)').length ? closeReaderPopovers() : closeReader()) : closeAllModals(); return; }
+    if (e.key === 'Escape') {
+      if (!$('#modal-add-chapter').classList.contains('hidden')) return closeModal('#modal-add-chapter');
+      state.readerFicId ? ($$('.reader-popover:not(.hidden)').length ? closeReaderPopovers() : closeReader()) : closeAllModals();
+      return;
+    }
     if (typing) return;
     if (e.key === '/' && !state.readerFicId) { e.preventDefault(); $('#search-input').focus(); }
     else if (state.readerFicId && e.key === 'ArrowRight') $('#btn-next-ch').click();
