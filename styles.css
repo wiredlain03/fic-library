@@ -814,3 +814,33 @@ body.dark-mode .pin-key { background: rgba(255, 255, 255, 0.1); }
   max-width: 90vw;
   text-align: center;
 }
+/* ========== iOS SAFARI SHEET SCROLL FIX ========== */
+.grabber, .sheet-header, .sheet-footer, .popover-head {
+  flex-shrink: 0;
+}
+.modal-sheet {
+  max-height: 88dvh;
+}
+.sheet-body, .popover-body {
+  display: block !important;
+  flex: 0 1 auto !important;
+  min-height: 0 !important;
+  max-height: calc(88dvh - 70px);
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-bottom: 36px;
+}
+.popover-body {
+  max-height: calc(70dvh - 60px);
+}
+.sheet-body.form-stack > :not([type="hidden"]) + *,
+.popover-body.form-stack > :not([type="hidden"]) + * {
+  margin-top: 14px;
+}
+.sheet-body.form-stack > .ios-section-lbl + .ios-group {
+  margin-top: 6px;
+}
+.form-stack > * {
+  flex-shrink: 0;
+}
