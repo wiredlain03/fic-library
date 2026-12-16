@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'fic-library-v2.0.6';
+const CACHE_VERSION = 'fic-library-v2.0.7';
 const ASSETS = [
   './',
   './index.html',
