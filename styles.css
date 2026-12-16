@@ -27,3 +27,77 @@
   -webkit-overflow-scrolling: touch;
   padding: 8px 0 42vh !important;
 }
+/* ========== SILKY NATIVE iOS SMOOTHNESS ========== */
+html, body {
+  overscroll-behavior-y: none;
+  touch-action: manipulation;
+}
+html.scroll-locked, body.scroll-locked {
+  overflow: hidden !important;
+}
+
+/* Instant zero-delay taps + no accidental text selection on buttons */
+button, .fic-card, .grid-card, .tag-chip, .seg-pill, .filter-chip,
+.folder-tile, .chapter-row, .ios-action-row, .ios-header,
+.reader-topbar, .reader-bottombar, .writer-topbar {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* Crisp iPhone tactile press feel */
+.btn, .circle-btn, .filter-pill-btn, .seg-pill, .filter-chip, .tag-chip,
+.fmt-btn, .swatch, .pin-key, .folder-tile, .chapter-row, .ios-action-row,
+.fic-card, .grid-card, .search-hit-row {
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.12s ease;
+}
+.folder-tile:active, .chapter-row:active, .ios-action-row:active,
+.grid-card:active, .seg-pill:active, .filter-chip:active, .tag-chip:active {
+  transform: scale(0.97);
+  opacity: 0.82;
+}
+
+/* Skip painting off-screen cards for buttery 120fps library scrolling */
+.fic-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 190px;
+}
+.grid-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
+
+/* GPU-accelerated reader progress bar & bars */
+.reader-progress-fill {
+  width: 100% !important;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+  transition: none !important;
+}
+.reader-topbar, .reader-bottombar {
+  will-change: transform, opacity;
+}
+
+/* Native iOS spring animations for sheets, reader & writer */
+@keyframes iosFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes iosSheetIn {
+  from { transform: translate3d(0, 38px, 0); opacity: 0.75; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+@keyframes iosPageIn {
+  from { transform: translate3d(26px, 0, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+@keyframes iosToastIn {
+  from { transform: translate3d(-50%, 16px, 0); opacity: 0; }
+  to { transform: translate3d(-50%, 0, 0); opacity: 1; }
+}
+
+.modal-backdrop { animation: iosFadeIn 0.18s ease both; }
+.modal-sheet, .reader-popover { animation: iosSheetIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; will-change: transform; }
+.reader-view, .writer-view { animation: iosPageIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.toast { animation: iosToastIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
