@@ -1,5 +1,5 @@
 /* =========================================================
-   writer.js — Dedicated Fullscreen Writing Page Add-on
+   writer.js — Smooth Fullscreen Writing Page + Perf Fixes
    ========================================================= */
 (() => {
   let writerFicId = null;
@@ -7,6 +7,7 @@
   let writerFromReader = false;
   let writerDirty = false;
   let writerSaveTimer = null;
+  let wordCountTimer = null;
 
   function toEditable(html = '') {
     if (!html) return '';
@@ -52,7 +53,6 @@
     }).filter(Boolean).join('\n');
   }
 
-  // Inject Fullscreen Writing Page HTML
   document.body.insertAdjacentHTML('beforeend', `
     <div id="writer-view" class="writer-view hidden">
       <header class="writer-topbar">
@@ -91,15 +91,6 @@
   const manualBtn = $('#btn-open-manual-add');
   if (manualBtn) manualBtn.textContent = '✍️ Write / Paste Your Own Fic';
 
-  function autoGrow() {
-    const ta = $('#writer-body'), sc = $('#writer-scroll');
-    if (!ta || !sc) return;
-    const prev = sc.scrollTop;
-    ta.style.height = 'auto';
-    ta.style.height = `${Math.max(380, ta.scrollHeight)}px`;
-    sc.scrollTop = prev;
-  }
-
   function updateMeta(status = '') {
     const w = countWords($('#writer-body')?.value || '');
     $('#writer-word-meta').textContent = `${formatWords(w)} words${status ? ` · ${status}` : ''}`;
@@ -113,6 +104,7 @@
     writerFromReader = fromReader;
     writerDirty = false;
     clearTimeout(writerSaveTimer);
+    clearTimeout(wordCountTimer);
 
     const isEdit = chIdx !== null && fic.chapters[chIdx];
     const ch = isEdit ? fic.chapters[chIdx] : null;
@@ -125,9 +117,8 @@
     $('#btn-writer-delete').classList.toggle('hidden', !(isEdit && fic.chapters.length > 1));
 
     $('#writer-view').classList.remove('hidden');
-    $('#writer-scroll').scrollTop = 0;
+    $('#writer-body').scrollTop = 0;
     updateMeta(isEdit ? 'Saved' : 'Draft');
-    requestAnimationFrame(autoGrow);
   }
 
   async function saveWriter(silent = false) {
@@ -191,11 +182,13 @@
     ta.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
-  // Writer inputs & toolbar
+  // Smooth debounced typing (NO height resizing, NO keyboard dismissals!)
   const onEdit = () => {
-    writerDirty = true; autoGrow(); updateMeta('Saving...');
+    writerDirty = true;
+    clearTimeout(wordCountTimer);
+    wordCountTimer = setTimeout(() => updateMeta('Unsaved'), 500);
     clearTimeout(writerSaveTimer);
-    writerSaveTimer = setTimeout(() => saveWriter(true), 1500);
+    writerSaveTimer = setTimeout(() => saveWriter(true), 4000);
   };
   $('#writer-title').addEventListener('input', onEdit);
   $('#writer-notes').addEventListener('input', onEdit);
@@ -234,6 +227,38 @@
   $('#fmt-dash').addEventListener('pointerdown', (e) => { e.preventDefault(); fmt('—'); });
   $('#fmt-hr').addEventListener('pointerdown', (e) => { e.preventDefault(); fmt('\n\n---\n\n'); });
 
+  // Debounce heavy inputs across the rest of the app (fixes lag while typing!)
+  let searchT = null, rSearchT = null, setT = null;
+  $('#search-input')?.addEventListener('input', (e) => {
+    e.stopImmediatePropagation();
+    const val = e.target.value;
+    $('#btn-clear-search')?.classList.toggle('hidden', !val);
+    clearTimeout(searchT);
+    searchT = setTimeout(() => { state.filters.search = val; renderLibrary(); }, 220);
+  }, true);
+
+  $('#reader-search-input')?.addEventListener('input', (e) => {
+    e.stopImmediatePropagation();
+    const val = e.target.value;
+    clearTimeout(rSearchT);
+    rSearchT = setTimeout(() => runInFicSearch(val), 250);
+  }, true);
+
+  $('#set-app-name')?.addEventListener('input', (e) => {
+    e.stopImmediatePropagation();
+    const val = e.target.value || DEFAULT_SETTINGS.appName;
+    $('#header-app-name').textContent = val;
+    clearTimeout(setT);
+    setT = setTimeout(() => { state.settings.appName = val; saveSettings(); }, 400);
+  }, true);
+
+  $('#set-cover-stamp')?.addEventListener('input', (e) => {
+    e.stopImmediatePropagation();
+    const val = e.target.value || DEFAULT_SETTINGS.coverStamp;
+    clearTimeout(setT);
+    setT = setTimeout(() => { state.settings.coverStamp = val; saveSettings(); renderLibrary(); }, 400);
+  }, true);
+
   // Separate New Fic metadata from Writing Page
   $('#btn-open-manual-add')?.addEventListener('click', () => {
     setTimeout(() => {
@@ -251,7 +276,7 @@
   });
 
   $('#fic-editor-form')?.addEventListener('submit', async (e) => {
-    if ($('#edit-fic-id').value) return; // editing existing metadata -> let app.js handle
+    if ($('#edit-fic-id').value) return;
     e.preventDefault(); e.stopImmediatePropagation();
     ['fandoms', 'ships', 'characters', 'tags'].forEach((c) => { const v = $(`#input-${c}`).value.trim(); if (v) addEditorTag(c, v); });
     const title = $('#edit-title').value.trim();
@@ -278,7 +303,6 @@
     openWriter(fic.id, 0, false);
   }, true);
 
-  // Add ✎ Edit buttons to Fic Details chapters & intercept + Chapter
   const detailBody = $('#detail-body');
   if (detailBody) {
     new MutationObserver(() => {
@@ -286,11 +310,9 @@
       if (addBtn) addBtn.textContent = '＋ Write Chapter';
       detailBody.querySelectorAll('.chapter-row[data-read-ch]').forEach((row) => {
         if (row.querySelector('[data-edit-ch], [data-writer-edit-ch]')) return;
-        const idx = row.dataset.readCh;
         const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn btn-soft btn-sm';
-        btn.dataset.writerEditCh = idx;
+        btn.type = 'button'; btn.className = 'btn btn-soft btn-sm';
+        btn.dataset.writerEditCh = row.dataset.readCh;
         btn.style.cssText = 'min-height:30px;padding:4px 9px;margin-left:8px;';
         btn.textContent = '✎';
         row.appendChild(btn);
@@ -298,19 +320,12 @@
     }).observe(detailBody, { childList: true });
 
     detailBody.addEventListener('click', (e) => {
-      if (e.target.closest('#btn-detail-add-ch')) {
-        e.preventDefault(); e.stopImmediatePropagation();
-        return openWriter(state.detailFicId, null, false);
-      }
+      if (e.target.closest('#btn-detail-add-ch')) { e.preventDefault(); e.stopImmediatePropagation(); return openWriter(state.detailFicId, null, false); }
       const ed = e.target.closest('[data-writer-edit-ch], [data-edit-ch]');
-      if (ed) {
-        e.preventDefault(); e.stopImmediatePropagation();
-        return openWriter(state.detailFicId, Number(ed.dataset.writerEditCh ?? ed.dataset.editCh), false);
-      }
+      if (ed) { e.preventDefault(); e.stopImmediatePropagation(); return openWriter(state.detailFicId, Number(ed.dataset.writerEditCh ?? ed.dataset.editCh), false); }
     }, true);
   }
 
-  // Ensure "✏️ Edit This Chapter" inside Reader Aa menu opens Fullscreen Writing Page
   $('#btn-reader-aa')?.addEventListener('click', () => {
     const body = $('#reader-aa-panel .popover-body');
     if (body && !$('#btn-reader-edit-ch')) {
