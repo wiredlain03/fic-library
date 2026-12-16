@@ -344,3 +344,55 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && writerFicId && writerDirty) saveWriter(true); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && writerFicId) { e.stopImmediatePropagation(); closeWriter(); } }, true);
 })();
+/* ========== SILKY 120fps READER SCROLL & SCROLL LOCK ========== */
+(() => {
+  // Lock background scroll cleanly whenever a sheet, reader, or writer is open
+  const syncScrollLock = () => {
+    const open = !!document.querySelector('.modal:not(.hidden), #reader-view:not(.hidden), #writer-view:not(.hidden)');
+    document.documentElement.classList.toggle('scroll-locked', open);
+    document.body.classList.toggle('scroll-locked', open);
+  };
+  const obs = new MutationObserver(syncScrollLock);
+  document.querySelectorAll('.modal, #reader-view, #writer-view').forEach((el) => {
+    obs.observe(el, { attributes: true, attributeFilter: ['class'] });
+  });
+
+  // 120fps GPU progress bar (no more layout lag while scrolling long chapters!)
+  let rafId = 0;
+  let lastMetaText = '';
+  window.updateReaderProgress = function () {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      const fic = state.fics.find((f) => f.id === state.readerFicId);
+      if (!fic) return;
+      const ch = fic.chapters[state.readerChapterIndex];
+      const sc = $('#reader-scroll');
+      const max = Math.max(1, sc.scrollHeight - sc.clientHeight);
+      const ratio = Math.min(1, Math.max(0, sc.scrollTop / max));
+      const fill = $('#reader-progress-fill');
+      if (fill) fill.style.transform = `scaleX(${ratio})`;
+      const mins = Math.max(1, Math.round(((ch?.wordCount || 0) * (1 - ratio)) / 230));
+      const nextText = `Ch ${state.readerChapterIndex + 1}/${fic.chapters.length} · ${ratio > 0.96 ? 'End' : `~${mins}m left`}`;
+      if (nextText !== lastMetaText) {
+        lastMetaText = nextText;
+        const pill = $('#reader-meta-pill');
+        if (pill) pill.textContent = nextText;
+      }
+    });
+  };
+
+  // Skip unnecessary IndexedDB writes when scroll spot hasn't moved
+  let lastSavedKey = '';
+  const origSavePos = window.saveReadingPos;
+  window.saveReadingPos = function () {
+    const sc = $('#reader-scroll');
+    if (!state.readerFicId || !sc) return;
+    const max = Math.max(1, sc.scrollHeight - sc.clientHeight);
+    const ratio = Number(Math.min(1, Math.max(0, sc.scrollTop / max)).toFixed(3));
+    const key = `${state.readerFicId}:${state.readerChapterIndex}:${ratio}`;
+    if (key === lastSavedKey) return;
+    lastSavedKey = key;
+    if (typeof origSavePos === 'function') origSavePos();
+  };
+})();
